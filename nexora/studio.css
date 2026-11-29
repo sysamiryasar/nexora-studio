@@ -304,3 +304,5 @@ body[data-rowh=L] .clip{box-shadow:inset 0 18px 0 #ffffff14}body[data-rowh=L] .c
 .lab{display:flex;flex-direction:column;gap:8px;min-width:560px}.lab canvas{width:100%;border:1px solid var(--line);background:#05080c}
 .lab-tm{width:100%}.lab-tm-info{font:12px Consolas,monospace;color:var(--acc)}.lab-replay{aspect-ratio:16/9}.lab-pace{cursor:pointer}
 .lab-flags{display:flex;flex-direction:column;gap:3px;max-height:22vh;overflow:auto}.lab-flags button{justify-content:flex-start;text-align:left}
+.te{display:flex;flex-direction:column;gap:8px;width:min(760px,80vw)}.te-text{max-height:52vh;overflow:auto;line-height:1.9;font-size:14px;padding:8px;border:1px solid var(--line);background:#05080c}
+.te-w{cursor:pointer;padding:1px 2px;border-radius:2px}.te-w:hover{background:#4a9bd633}.te-w.cut{text-decoration:line-through;color:#6b737d;background:#ffffff0a}.te-w.pause{color:#8fc9f0;font:11px Consolas,monospace}.te-w.pause.cut{color:#4d5a66}

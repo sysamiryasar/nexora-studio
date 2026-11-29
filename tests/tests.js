@@ -1602,6 +1602,47 @@ const NexoraTests = (() => {
       ok(keys.length > 20 && at(1.5).v > at(.5).v + 30 && Math.abs(at(.5).v - 100) < 5, `loud part scales up: ${at(.5).v} → ${at(1.5).v}`); ok(A.kf.s === keys, 'written as keyframes');
     } finally { made.forEach(l => P.layers.includes(l) && removeLayer(l.id)); commit(); }
   });
+  test('auto-edit: cuts the clips on the beat, faster where the song is loud', async () => {
+    const s = AutoEdit.slots([0, .5, 1, 1.5, 2, 2.5, 3, 3.5].map((t, i) => ({ t, db: i >= 4 ? -6 : -30 })), 4);
+    ok(s[0].a === 0 && s[0].b === 1 && !s[0].hot && s.filter(x => x.hot).every(x => Math.abs(x.b - x.a - .5) < 1e-9), 'every 2 beats, every beat when loud: ' + JSON.stringify(s));
+    const sr = 22050, n = sr * 8, x = new Float32Array(n); for (let b = 0; b < 16; b++) { const at = Math.round((.25 + b * .5) * sr), g = b >= 8 ? .95 : .3; for (let i = 0; i < 600; i++) x[at + i] += Math.sin(i * .35) * Math.exp(-i / 120) * g; }
+    const tone = (f, len) => { const y = new Float32Array(sr * len); for (let i = 0; i < y.length; i++) y[i] = Math.sin(i * f) * (i > sr * 5 && i < sr * 6 ? .9 : .1); return y; };
+    const mm = await importFile(wavFile([x], sr, 'song120.wav')), M = mkLayer('audio', { media: mm.id, start: 0, dur: 8 }); addLayer(M);
+    const ids = []; for (const f of [.05, .08]) { const id = 'ae' + uid(); media[id] = { id, name: 'clip.mp4', kind: 'video', w: 1920, h: 1080, dur: 12, blob: wavFile([tone(f, 12)], sr, 'c.wav') }; ids.push(id); addLayer(mkLayer('video', { media: id, start: 10, dur: 12 })); }
+    const keepGrid = P.beatGrid;
+    try {
+      const r = await AutoEdit.build(M); ok(Math.abs(r.bpm - 120) < 2 && r.parts.length >= 8, `${r.parts.length} shots at ${r.bpm} BPM`);
+      ok(r.parts.every(p => p.muted && p.autoEdit && ids.includes(p.media)) && !P.layers.some(l => ids.includes(l.media) && !l.autoEdit), 'shots replace the source clips, muted');
+      ok(r.parts.every((p, i) => !i || p.start >= r.parts[i - 1].start + r.parts[i - 1].dur - 1e-3), 'shots in order, no overlap');
+      ok(new Set(r.parts.map(p => p.media)).size === 2, 'uses both clips');
+      const hot = r.parts.filter(p => p.start >= 4.2); ok(hot.length && hot.every(p => p.dur < .6), 'loud half cut on every beat: ' + r.slots.map(x => x.a.toFixed(2) + (x.hot ? '*' : '')).join(' '));
+      ok(hot.some(p => p.srcIn >= 4.4 && p.srcIn <= 6.1), 'loudest moment of a clip used in the loud part: ' + hot.map(p => p.srcIn.toFixed(2)));
+    } finally { P.layers.filter(l => ids.includes(l.media) || l === M).forEach(l => removeLayer(l.id)); ids.forEach(i => delete media[i]); P.beatGrid = keepGrid; if (!keepGrid) delete P.beatGrid; }
+  });
+  test('velocity presets: zoom punches, shake, flash and glow land on the beats', () => {
+    const L = mkLayer('solid', { start: 0, dur: 2 }), km = P.markers, kg = P.beatGrid; delete P.beatGrid; P.markers = [.5, 1.5]; addLayer(L);
+    try {
+      const r = Velocity.apply(L, 'phonk'); ok(r.beats.join() === '0.5,1.5', 'beats from markers');
+      const s = L.kf.s; ok(s && s.some(k => Math.abs(k.t - .5) < 1e-6 && k.v > 110) && s.some(k => Math.abs(k.t - .66) < 1e-3 && Math.abs(k.v - 100) < 1e-6), 'zoom punch');
+      const sh = L.fx.find(f => f.type === 'shake'); ok(sh && L.kf['fx.' + sh.id + '.amount'].some(k => k.v === 36), 'shake on the beat');
+      const F = r.added[0]; ok(F && F.color === '#ffffff' && F.kf.op.some(k => Math.abs(k.t - 1.5) < 1e-6 && k.v === 70), 'flash layer');
+      const A = mkLayer('solid', { start: 0, dur: 2 }); addLayer(A); Velocity.apply(A, 'aura'); ok(A.fx.some(f => f.type === 'glow') && A.fx.some(f => f.type === 'rgbsplit') && A.kf.s.length === 2, 'aura'); removeLayer(A.id);
+    } finally { P.layers.filter(l => l === L || l.name === 'Flash').forEach(l => removeLayer(l.id)); P.markers = km; if (kg) P.beatGrid = kg; }
+  });
+  test('edit by text: fillers and pauses become cuts; the clip closes the gaps', () => {
+    const W = [['So', 0, .3], ['um', .4, .7], ['this', .8, 1.1], ['is', 1.2, 1.4], ['uh,', 1.5, 1.8], ['cool', 3.5, 3.9]].map(([text, t0, t1]) => ({ text, t0: t0 + 2, t1: t1 + 2 }));
+    const toks = TextEdit.tokens(W); ok(toks.length === 7 && toks[6].pause === undefined && toks[5].pause && Math.abs(toks[5].t1 - toks[5].t0 - 1.7) < 1e-9, 'pause token');
+    ok(TextEdit.markFillers(toks) === 2 && TextEdit.markPauses(toks) === 1, 'fillers and pauses marked');
+    const sp = TextEdit.spans(toks); ok(sp.length === 3 && Math.abs(sp[2][0] - 3.95) < 1e-9 && Math.abs(sp[2][1] - 5.35) < 1e-9, 'spans: ' + JSON.stringify(sp));
+    const id = 'te' + uid(); media[id] = { id, name: 'talk.mp4', kind: 'video', w: 1920, h: 1080, dur: 30 };
+    const L = mkLayer('video', { media: id, start: 10, dur: 6, srcIn: 2 }), B = mkLayer('solid', { start: 16, dur: 2 }); addLayer(L); addLayer(B); const km = P.markers, ki = P.markerInfo; P.markers = [17]; P.markerInfo = {};
+    try {
+      const r = TextEdit.cut(L, sp), gone = sp.reduce((a, [x, y]) => a + y - x, 0); ok(Math.abs(r.removed - gone) < 1e-3 && r.parts.length === 4, `removed ${r.removed} in ${r.parts.length} parts`);
+      ok(r.parts.every((p, i) => !i || Math.abs(p.start - (r.parts[i - 1].start + r.parts[i - 1].dur)) < 1e-3), 'gaps closed');
+      ok(Math.abs(r.parts[1].srcIn - 2.7) < 1e-6, 'second part starts after "um": ' + r.parts[1].srcIn);
+      ok(Math.abs(B.start - (16 - gone)) < 1e-3 && Math.abs(P.markers[0] - (17 - gone)) < 1e-3, 'later clips and markers move');
+    } finally { P.layers.filter(l => l.media === id || l === B).forEach(l => removeLayer(l.id)); delete media[id]; P.markers = km; P.markerInfo = ki; }
+  });
   test('beat grid: beats on the ruler follow the music clip; clips snap to them', async () => {
     const sr = 22050, n = sr * 8, x = new Float32Array(n); for (let b = 0; b < 16; b++) { const at = Math.round((.25 + b * .5) * sr); for (let i = 0; i < 600; i++) x[at + i] += Math.sin(i * .35) * Math.exp(-i / 120) * .9; }
     const m = await importFile(wavFile([x], sr, 'click120.wav')), L = mkLayer('audio', { media: m.id, start: 1, dur: 8 }); addLayer(L);

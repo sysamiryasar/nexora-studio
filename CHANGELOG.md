@@ -2,6 +2,14 @@
 
 All notable changes to NEXORA Studio. Downloads: https://nexora-editor.pages.dev
 
+## 1.9.0 - 2026-11-29
+
+**Auto-edit to music, velocity presets, edit by text**
+
+- Auto-edit to music (right-click a music clip): cuts the video clips on the timeline to the beat, a shot every 2 beats and every beat where the song is loud, with each clip's loudest moments on the loudest parts. Undo puts the timeline back
+- Velocity presets (right-click a clip › Velocity): Velocity, Aura, Phonk and Smooth add zoom punches, flashes, shake, glow and colour split on the beat, as keyframes and effects you can still edit
+- Edit by text (right-click a clip with speech): read the transcript, click words to cut them, strike every "um" and "uh" or every long pause in one click, then Apply closes the gaps
+
 ## 1.8.1 - 2026-11-17
 
 **Lab: experimental tools, released**

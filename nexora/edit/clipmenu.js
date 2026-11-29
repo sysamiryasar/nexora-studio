@@ -32,6 +32,9 @@ const ClipMenu = (() => {
       ['Mark In / Out to clip', () => { selId = L.id; Pro.markClip(); }, 'X'],
       ['Nest clip', () => Nest.nest([L])],
       L.mc && ['Flatten multicam', () => Multicam.flatten(L)],
+      av && media[L.media] && ['Auto-edit to music', async () => { try { await AutoEdit.build(L); } catch (e) { toast(e.message); } }],
+      av && media[L.media] && ['Edit by text…', () => TextEdit.open(L)],
+      L.type !== 'audio' && ['velocity'],
       av && media[L.media] && ['Clean up voice…', () => Cleanup.dialog(L)],
       L.cleanOf && ['Restore original sound', () => Cleanup.restore(L)],
       av && media[L.media] && [P.beatGrid && P.beatGrid.layer === L.id ? 'Find the beat again' : 'Beat grid (snap to beat)', () => BeatGrid.detect(L)],
@@ -58,6 +61,9 @@ const ClipMenu = (() => {
         for (const [k, p] of Object.entries(Ramp.PRESETS)) rr.append(el('button', { class: L.ramp && L.ramp.preset === k ? 'on' : '', title: p.name + ': same footage, the speed follows a curve; later clips move', onclick: () => { pop.classList.add('hidden'); Ramp.apply(L, k); } }, p.name.split(' (')[0]));
         if (L.ramp) rr.append(el('button', { title: 'Put the original clip back', onclick: () => { pop.classList.add('hidden'); Ramp.unramp(L); } }, 'Remove'));
         pop.append(rr); continue; }
+      if (it[0] === 'velocity') { const vr = el('div', { class: 'cm-speed cm-ramp' }, el('small', {}, 'Velocity'));
+        for (const [k, d] of Object.entries(Velocity.PRESETS)) vr.append(el('button', { title: d, onclick: () => { pop.classList.add('hidden'); Velocity.apply(L, k); } }, d.split(':')[0]));
+        pop.append(vr); continue; }
       pop.append(el('button', { disabled: it[3] ? '' : undefined, onclick: () => { pop.classList.add('hidden'); it[1](); } }, it[0], el('kbd', {}, it[2] || '')));
     }
     const sw = el('div', { class: 'cm-labels' }, el('small', {}, 'Clip colour'));
