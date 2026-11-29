@@ -1,8 +1,14 @@
-## What's new in 1.9.0
+## What's new in 1.10.0
 
-- Auto-edit to music (right-click a music clip): cuts the video clips on the timeline to the beat, a shot every 2 beats and every beat where the song is loud, with each clip's loudest moments on the loudest parts. Undo puts the timeline back
-- Velocity presets (right-click a clip › Velocity): Velocity, Aura, Phonk and Smooth add zoom punches, flashes, shake, glow and colour split on the beat, as keyframes and effects you can still edit
-- Edit by text (right-click a clip with speech): read the transcript, click words to cut them, strike every "um" and "uh" or every long pause in one click, then Apply closes the gaps
+- Follow subject (right-click a video clip): in a 9:16 edit of a wide shot, NEXORA finds the person (or what moves) and keeps them in frame with smooth keyframes, never uncovering the frame
+- Pin text to a moving point: a new title that follows whatever you click, using the motion tracker
+- Replace sky: the new Sky Key effect cuts out sky that touches the top of the frame, with a new sky layer underneath you can swap for any image or video
+- Duck under speech (right-click a music clip): the music goes down only while words are spoken, from the transcript
+- Match all shots to this one: every other shot gets a grade matching this shot's brightness and colour
+- Blocks: animate models (rotate and move boxes over time, play it in 3D), exported to Bedrock as an animation file with a bone per box
+- Blocks: Test world tab shows your textures as ground, blocks and items in a small 3D world
+- Lab: Edit coach finds long shots in quiet parts, flash frames, gaps, a missing soundtrack and more, with one-click fixes
+- Lab: Compare versions shows two versions from your undo history side by side at any moment
 
 ## Download
 | File | For |

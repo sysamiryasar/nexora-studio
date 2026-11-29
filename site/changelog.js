@@ -1,5 +1,21 @@
 window.NX_CHANGELOG = [
   {
+    "version": "1.10.0",
+    "date": "2026-11-29",
+    "title": "Smart reframe, sky replace, ducking, colour match, Blocks animation and the edit coach",
+    "items": [
+      "Follow subject (right-click a video clip): in a 9:16 edit of a wide shot, NEXORA finds the person (or what moves) and keeps them in frame with smooth keyframes, never uncovering the frame",
+      "Pin text to a moving point: a new title that follows whatever you click, using the motion tracker",
+      "Replace sky: the new Sky Key effect cuts out sky that touches the top of the frame, with a new sky layer underneath you can swap for any image or video",
+      "Duck under speech (right-click a music clip): the music goes down only while words are spoken, from the transcript",
+      "Match all shots to this one: every other shot gets a grade matching this shot's brightness and colour",
+      "Blocks: animate models (rotate and move boxes over time, play it in 3D), exported to Bedrock as an animation file with a bone per box",
+      "Blocks: Test world tab shows your textures as ground, blocks and items in a small 3D world",
+      "Lab: Edit coach finds long shots in quiet parts, flash frames, gaps, a missing soundtrack and more, with one-click fixes",
+      "Lab: Compare versions shows two versions from your undo history side by side at any moment"
+    ]
+  },
+  {
     "version": "1.9.0",
     "date": "2026-11-29",
     "title": "Auto-edit to music, velocity presets, edit by text",

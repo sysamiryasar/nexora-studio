@@ -444,6 +444,19 @@ const NexoraTests = (() => {
     ok(get('textures/flipbook_textures.json')[0].flipbook_texture === 'textures/blocks/ruby_ore', 'flipbook');
     const geo = get('models/blocks/ruby_slab.geo.json')['minecraft:geometry'][0]; ok(geo.description.identifier === 'geometry.ruby_slab' && JSON.stringify(geo.bones[0].cubes[0].size) === '[16,8,16]' && JSON.stringify(geo.bones[0].cubes[0].origin) === '[-8,0,-8]', 'geometry: ' + JSON.stringify(geo.bones[0].cubes[0]));
   }));
+  test('blocks: model animation keys, sampling, Bedrock bones and animation file; test world', () => withBlocks(async () => {
+    const tx = Blocks.newTexture({ w: 16, template: 'planks', name: 'Oak', path: 'block/oak' }), m = Blocks.newModel({ kind: 'block', name: 'Fan', path: 'block/fan', tex: tx.id }), e = m.elements[0];
+    m.elements.push(Object.assign(Blocks.newElement({ name: 'Blade', from: [0, 8, 7], to: [16, 9, 9], tex: tx.id })));
+    BlocksX.setKey(m, e, 'rot', 0, [0, 0, 0]); BlocksX.setKey(m, e, 'rot', 1, [0, 90, 0]); BlocksX.setKey(m, e, 'pos', .5, [0, 4, 0]);
+    ok(JSON.stringify(BlocksX.sample(m, e, 'rot', .5)) === '[0,45,0]' && JSON.stringify(BlocksX.sample(m, e, 'pos', 1.5)) === '[0,4,0]', 'linear sampling, holds after the last key');
+    m.anim.length = 1; ok(JSON.stringify(BlocksX.sample(m, e, 'rot', 1.25)) === '[0,22.5,0]', 'loops');
+    BlocksX.setKey(m, e, 'rot', 1, [0, 80, 0]); ok(m.anim.tracks[e.id].rot.length === 2 && m.anim.tracks[e.id].rot[1][1][1] === 80, 'same time replaces the key'); BlocksX.delKey(m, e, 'pos', .5); ok(!m.anim.tracks[e.id].pos.length, 'key deleted');
+    const geo = BlocksX.geometry(m)['minecraft:geometry'][0]; ok(geo.bones.length === 3 && geo.bones[0].parent === 'root' && geo.bones[0].cubes.length === 1 && JSON.stringify(geo.bones[0].pivot) === '[0,8,0]', 'a bone per box: ' + JSON.stringify(geo.bones.map(b => b.name)));
+    const an = BlocksX.animationJSON(m), A = an.animations['animation.fan.idle']; ok(A && A.loop && A.animation_length === 1 && JSON.stringify(A.bones[geo.bones[0].name].rotation['1.00']) === '[0,-80,0]', 'Bedrock animation: ' + JSON.stringify(A));
+    ok((await BlocksX.bedrockPack()).files.includes('animations/fan.animation.json'), 'animation in the .mcpack');
+    Blocks.newTexture({ w: 16, name: 'Gem', path: 'item/gem' }); const w = BlocksX.testWorld({ size: 4 }); ok(w.world && w.elements.filter(x => x.name === 'ground').length === 16 && w.elements.some(x => x.name === 'Oak') && w.elements.some(x => x.name === 'Gem'), 'test world: ' + w.elements.length);
+    BlocksMode.S.tab = 'world'; Shell.go('blocks'); await new Promise(r => setTimeout(r, 300)); ok(document.querySelector('.bk-world, .bk-3d canvas.bk-view') && BlocksMode.S.world && BlocksMode.S.world.elements.length >= 16, 'Test world tab opens'); BlocksMode.S.tab = 'tex'; Shell.go('edit');
+  }));
   test('blocks: the page opens, paints a pixel, shows the 3D preview and the pack files', () => withBlocks(async () => {
     const t = Blocks.newTexture({ w: 16, template: 'blank', name: 'T' }); Shell.go('blocks'); await new Promise(r => setTimeout(r, 200));
     try {
@@ -1642,6 +1655,62 @@ const NexoraTests = (() => {
       ok(Math.abs(r.parts[1].srcIn - 2.7) < 1e-6, 'second part starts after "um": ' + r.parts[1].srcIn);
       ok(Math.abs(B.start - (16 - gone)) < 1e-3 && Math.abs(P.markers[0] - (17 - gone)) < 1e-3, 'later clips and markers move');
     } finally { P.layers.filter(l => l.media === id || l === B).forEach(l => removeLayer(l.id)); delete media[id]; P.markers = km; P.markerInfo = ki; }
+  });
+  test('smart: follow subject keeps the person in frame and never uncovers it', async () => {
+    const id = 'fs' + uid(); media[id] = { id, name: 'wide.mp4', kind: 'video', w: 1920, h: 1080, dur: 20 }; const L = mkLayer('video', { media: id, start: 0, dur: 4 }); L.tr.s = 200;
+    try {
+      const dw = 1920 * 2, slack = (dw - P.w) / 2, k = Smart.followKeys(L, [{ t: 0, x: .5 }, { t: .5, x: .25 }, { t: 1, x: .99 }, { t: 1.5, x: null }], P.w, { smooth: 0 });
+      ok(Math.abs(k[0].v - P.w / 2) < .01 && Math.abs(k[1].v - (P.w / 2 + .25 * dw)) < .01, 'subject to the centre: ' + k.map(x => x.v));
+      ok(Math.abs(k[2].v - (P.w / 2 - slack)) < .01 && k[3].v === k[2].v, 'clamped so the frame stays covered; gaps hold the last position');
+    } finally { delete media[id]; }
+    const f = await makeTestVideo(1920, 1080, 60, 30), m = await importFile(f), V = mkLayer('video', { media: m.id, start: 0, dur: 1.9 }); V.tr.s = 220; addLayer(V); let n = 0;
+    window.__matteOverride = src => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(Math.round(src.width * (.3 + .1 * n++)) - 10, 20, 20, 40); return c; };
+    try { const keys = await Smart.follow(V, { quiet: true, smooth: 0 }); ok(keys.length === 4 && keys.every((q, i) => !i || q.v < keys[i - 1].v), 'moves left as the subject moves right: ' + keys.map(q => q.v.toFixed(0)));
+      ok(Math.abs(keys[2].v - (P.w / 2 - (.5 - .5) * 1920 * 2.2)) < 30, 'subject at the middle is centred: ' + keys[2].v); }
+    finally { delete window.__matteOverride; removeLayer(V.id); }
+  });
+  test('smart: sky key cuts the sky above a skyline only; replace sky adds a layer under the clip', () => {
+    const W = 20, H = 20, img = new ImageData(W, H), d = img.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, skyPx = y < 10 && !(x === 5 && y >= 3 && y <= 5); [d[i], d[i + 1], d[i + 2], d[i + 3]] = skyPx ? [130, 190, 245, 255] : [70, 50, 30, 255]; }
+    Smart.skyMask(d, W, H, { tol: 45, soft: 0, reach: 100 }); const a = (x, y) => d[(y * W + x) * 4 + 3];
+    ok(a(0, 0) === 0 && a(10, 8) === 0 && a(10, 15) === 255, 'sky keyed, ground kept: ' + [a(0, 0), a(10, 8), a(10, 15)]);
+    ok(a(5, 1) === 0 && a(5, 7) === 255, 'below the tree in column 5 stays: ' + [a(5, 1), a(5, 7)]);
+    const L = mkLayer('solid', { start: 0, dur: 2 }); addLayer(L);
+    try { const r = Smart.replaceSky(L); ok(L.fx.some(f => f.type === 'skykey') && P.layers.indexOf(r.sky) === P.layers.indexOf(L) - 1, 'sky layer under the clip'); removeLayer(r.sky.id); } finally { removeLayer(L.id); }
+  });
+  test('smart: duck under speech writes volume keyframes only where words are', async () => {
+    ok(JSON.stringify(Smart.speechSpans([{ t0: 1, t1: 1.3 }, { t0: 1.5, t1: 2 }, { t0: 4, t1: 5 }])) === '[[1,2],[4,5]]', 'speech spans');
+    const ids = ['dk' + uid(), 'dv' + uid()]; ids.forEach(i => media[i] = { id: i, name: i, kind: 'audio', dur: 30 });
+    const M = mkLayer('audio', { media: ids[0], start: 0, dur: 10 }), V = mkLayer('audio', { media: ids[1], start: 0, dur: 10, srcIn: 5 }); V.transcript = { media: ids[1], words: [{ text: 'hi', t0: 6, t1: 7 }, { text: 'there', t0: 7.2, t1: 8 }] }; addLayer(M); addLayer(V);
+    try { const r = await Smart.duckUnderSpeech(M, V, { db: 20 }); ok(JSON.stringify(r.spans) === '[[1,3]]', 'speech at 1–3 s on the timeline: ' + JSON.stringify(r.spans));
+      const v = t => r.keys.find(k => Math.abs(k.t - t) < 1e-6); ok(v(0).v === 100 && v(.8).v === 100 && v(1).v === 10 && v(3).v === 10 && v(3.2).v === 100 && M.kf.vol === r.keys, 'ducked by 20 dB with fades'); }
+    finally { removeLayer(M.id); removeLayer(V.id); ids.forEach(i => delete media[i]); }
+  });
+  test('smart: match all shots grades the others toward the reference', async () => {
+    const A = mkLayer('solid', { start: 0, dur: 2 }), B = mkLayer('solid', { start: 2, dur: 2 }); A.color = '#d0d0d0'; B.color = '#303030'; A.fx.push(newFx('vignette')); B.fx.push(newFx('vignette')); addLayer(A); addLayer(B); const t0 = T;
+    try { const n = await Smart.matchAll(A, { any: true }); const g = ColorPage.colorFx(B).find(f => f.type === 'primaries'); ok(n >= 1 && g && g.on && (g.p.km !== 0 || g.p.lm !== 0), 'B graded: ' + JSON.stringify(g && g.p)); ok(!ColorPage.colorFx(A).some(f => f.type === 'primaries' && f.on), 'reference untouched'); }
+    finally { removeLayer(A.id); removeLayer(B.id); seek(t0); }
+  });
+  test('lab: edit coach finds long quiet shots, flash frames and gaps, and fixes them', async () => {
+    const saved = P;
+    try {
+      P = { name: 'coach', w: 1280, h: 720, fps: 30, dur: 40, bg: '#000000', layers: [], markers: [] }; const id = 'co' + uid(); media[id] = { id, name: 'v.mp4', kind: 'video', w: 1280, h: 720, dur: 60 };
+      const mk = (s, d, src) => { const L = mkLayer('video', { media: id, start: s, dur: d, srcIn: src || 0 }); L.muted = true; P.layers.push(L); return L; };
+      mk(0, 2); mk(2, 2, 3); mk(4, 2, 6); mk(6, 2, 9); const long = mk(8, 12, 12); mk(20, 1 / 30, 30); mk(21.5, 2, 31);
+      let s = await Lab.coach({ audio: false }); ok(s.some(x => x.kind === 'long') && s.some(x => x.kind === 'flash') && s.some(x => x.kind === 'gap') && s.some(x => x.kind === 'sound'), 'found: ' + s.map(x => x.kind));
+      s.find(x => x.kind === 'long').fix(); ok(Math.abs(long.dur - 3) < 1e-3 || P.layers.some(l => l.media === id && Math.abs(l.start - 8) < 1e-3 && Math.abs(l.dur - 3) < 1e-3), 'long shot cut to 1.5 × the median');
+      s = await Lab.coach({ audio: false }); s.find(x => x.kind === 'flash').fix(); ok(!P.layers.some(l => l.dur < .05), 'flash frame deleted');
+      s = await Lab.coach({ audio: false }); const g = s.find(x => x.kind === 'gap'); if (g) g.fix(); s = await Lab.coach({ audio: false }); ok(!s.some(x => x.kind === 'gap'), 'gaps closed');
+      delete media[id];
+    } finally { P = saved; structChanged(); }
+  });
+  test('lab: compare draws two versions side by side', async () => {
+    const A = mkLayer('solid', { start: 0, dur: 5 }); A.color = '#ff0000'; addLayer(A); commit(); A.color = '#0000ff'; commit(); const b = hist.i, a = b - 1;
+    try {
+      const c = mkCanvas(200, 100), x = c.getContext('2d'); await Lab.drawVersion(x, a, 1, 0, 100, 100); await Lab.drawVersion(x, b, 1, 100, 100, 100);
+      const L = x.getImageData(50, 50, 1, 1).data, R = x.getImageData(150, 50, 1, 1).data; ok(L[0] > 200 && L[2] < 50 && R[2] > 200 && R[0] < 50, `left red ${[...L]}, right blue ${[...R]}`);
+      const r = Lab.compare(); ok(r && document.querySelector('.lab-cmp'), 'dialog'); closeModal();
+    } finally { removeLayer(A.id); commit(); }
   });
   test('beat grid: beats on the ruler follow the music clip; clips snap to them', async () => {
     const sr = 22050, n = sr * 8, x = new Float32Array(n); for (let b = 0; b < 16; b++) { const at = Math.round((.25 + b * .5) * sr); for (let i = 0; i < 600; i++) x[at + i] += Math.sin(i * .35) * Math.exp(-i / 120) * .9; }

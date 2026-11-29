@@ -70,7 +70,31 @@ const BlocksX = (() => {
     const T = B.store().textures, first = m.elements.flatMap(e => B.FACES.map(f => e.faces[f] && e.faces[f].tex)).find(id => id && T[id]), tx = T[first] || { w: 16, h: 16 }, id = 'geometry.' + B.slug(m.path.split('/').pop()).replace(/[^a-z0-9_.]/g, '_');
     const cubes = m.elements.map(e => { const uv = {}; for (const f of B.FACES) { const fc = e.faces[f]; if (!fc || !fc.tex) continue; const [u1, v1, u2, v2] = B.faceUV(e, f), k = tx.w / 16, q = tx.h / 16; uv[f] = { uv: [+(u1 * k).toFixed(3), +(v1 * q).toFixed(3)], uv_size: [+((u2 - u1) * k).toFixed(3), +((v2 - v1) * q).toFixed(3)] }; }
       return { origin: [8 - e.to[0], e.from[1], e.from[2] - 8], size: [0, 1, 2].map(i => +(e.to[i] - e.from[i]).toFixed(3)), uv }; });
-    return { format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: id, texture_width: tx.w, texture_height: tx.h, visible_bounds_width: 2, visible_bounds_height: 2.5, visible_bounds_offset: [0, .75, 0] }, bones: [{ name: 'root', pivot: [0, 0, 0], cubes }] }] };
+    return { format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: id, texture_width: tx.w, texture_height: tx.h, visible_bounds_width: 2, visible_bounds_height: 2.5, visible_bounds_offset: [0, .75, 0] }, bones: m.anim ? [...cubes.map((c, i) => ({ name: boneName(m.elements[i], i), parent: 'root', pivot: pivotOf(m.elements[i]), cubes: [c] })), { name: 'root', pivot: [0, 0, 0] }] : [{ name: 'root', pivot: [0, 0, 0], cubes }] }] };
+  }
+  /* ---------- model animation: m.anim = { length, loop, tracks: { elementId: { rot: [[t, [x, y, z]]…], pos: [[t, [x, y, z]]…] } } } ---------- */
+  const boneName = (e, i) => (B.slug(e.name || 'box').replace(/[^a-z0-9_]/g, '_') || 'box') + '_' + i;
+  const pivotOf = e => [-(((e.from[0] + e.to[0]) / 2) - 8), (e.from[1] + e.to[1]) / 2, ((e.from[2] + e.to[2]) / 2) - 8].map(v => +v.toFixed(3));
+  function anim(m) { return m.anim || (m.anim = { length: 2, loop: true, tracks: {} }); }
+  function setKey(m, e, ch, t, v) { const a = anim(m), tr = a.tracks[e.id] || (a.tracks[e.id] = { rot: [], pos: [] }), list = tr[ch]; t = +clamp(t, 0, a.length).toFixed(3); const i = list.findIndex(k => Math.abs(k[0] - t) < 1e-3); if (i >= 0) list[i][1] = v.map(Number); else list.push([t, v.map(Number)]); list.sort((x, y) => x[0] - y[0]); return list; }
+  function delKey(m, e, ch, t) { const tr = m.anim && m.anim.tracks[e.id]; if (tr) tr[ch] = tr[ch].filter(k => Math.abs(k[0] - t) > 1e-3); }
+  /** value of a channel at time t (linear, holds before the first and after the last key; loops) */
+  function sample(m, e, ch, t) { const tr = m.anim && m.anim.tracks[e.id], list = tr && tr[ch]; if (!list || !list.length) return [0, 0, 0]; if (m.anim.loop && m.anim.length > 0) t = ((t % m.anim.length) + m.anim.length) % m.anim.length;
+    if (t <= list[0][0]) return list[0][1].slice(); const l = list[list.length - 1]; if (t >= l[0]) return l[1].slice(); for (let i = 1; i < list.length; i++) if (t <= list[i][0]) { const [a, va] = list[i - 1], [b, vb] = list[i], u = (t - a) / (b - a); return va.map((v, k) => v + (vb[k] - v) * u); } return [0, 0, 0]; }
+  /** Bedrock animation file for a model */
+  function animationJSON(m) {
+    const a = m.anim; if (!a) return null; const bones = {}, name = 'animation.' + B.slug(m.path.split('/').pop()).replace(/[^a-z0-9_.]/g, '_') + '.idle', key = t => (+t).toFixed(2);
+    m.elements.forEach((e, i) => { const tr = a.tracks[e.id]; if (!tr) return; const b = {}; if (tr.rot.length) b.rotation = Object.fromEntries(tr.rot.map(([t, v]) => [key(t), [-v[0], -v[1], v[2]]])); if (tr.pos.length) b.position = Object.fromEntries(tr.pos.map(([t, v]) => [key(t), [-v[0], v[1], v[2]]])); if (Object.keys(b).length) bones[boneName(e, i)] = b; });
+    return { format_version: '1.8.0', animations: { [name]: { loop: !!a.loop, animation_length: a.length, bones } } };
+  }
+  /* ---------- test world: a small scene built from the pack's textures ---------- */
+  function testWorld(o = {}) {
+    const T = Object.values(B.store().textures).filter(t => !t.path.startsWith('entity') && !t.path.startsWith('preview')), blocks = T.filter(t => !t.path.startsWith('item')), items = T.filter(t => t.path.startsWith('item'));
+    const ground = (o.ground && B.store().textures[o.ground]) || blocks[0], els = [], n = o.size || 8, cube = (x, y, z, tex, name) => { const e = B.newElement({ name, from: [x * 16, y * 16, z * 16], to: [x * 16 + 16, y * 16 + 16, z * 16 + 16], tex: tex.id }); for (const f of B.FACES) e.faces[f] = { tex: tex.id, uv: [0, 0, 16, 16 * Math.min(1, tex.w / tex.h)] }; els.push(e); };
+    if (ground) for (let x = 0; x < n; x++) for (let z = 0; z < n; z++) cube(x - n / 2, -1, z - n / 2, ground, 'ground');
+    blocks.forEach((t, i) => cube((i % n) - n / 2, 0 + Math.floor(i / n) * 0, -1 + Math.floor(i / n), t, t.name));
+    items.forEach((t, i) => { const e = B.newElement({ name: t.name, from: [((i % n) - n / 2) * 16, 16, 24 + 7.5], to: [((i % n) - n / 2) * 16 + 16, 32, 24 + 8.5], tex: t.id }); for (const f of B.FACES) e.faces[f] = { tex: f === 'north' || f === 'south' ? t.id : '', uv: [0, 0, 16, 16] }; els.push(e); });
+    return { id: 'world', name: 'Test world', kind: 'block', path: 'preview/world', world: true, elements: els };
   }
   async function bedrockPack() {
     const s = B.store(), pk = s.pack, ns = B.slug(pk.namespace || 'nexora').replace(/[^a-z0-9_]/g, '_') || 'nexora', files = [], ids = pk.bedrock || (pk.bedrock = { header: uuid(), module: uuid() });
@@ -85,8 +109,8 @@ const BlocksX = (() => {
     if (Object.keys(terrain).length) files.push({ name: 'textures/terrain_texture.json', data: JSON.stringify({ resource_pack_name: B.slug(pk.name || 'nexora'), texture_name: 'atlas.terrain', padding: 8, num_mip_levels: 4, texture_data: terrain }, null, 2) });
     if (Object.keys(items).length) files.push({ name: 'textures/item_texture.json', data: JSON.stringify({ resource_pack_name: B.slug(pk.name || 'nexora'), texture_name: 'atlas.items', texture_data: items }, null, 2) });
     if (flip.length) files.push({ name: 'textures/flipbook_textures.json', data: JSON.stringify(flip, null, 2) });
-    for (const m of Object.values(s.models)) if (m.kind !== 'item' && !m.skin && m.elements.length) files.push({ name: 'models/blocks/' + B.slug(m.path.split('/').pop()) + '.geo.json', data: JSON.stringify(geometry(m), null, 2) });
+    for (const m of Object.values(s.models)) if (m.kind !== 'item' && !m.skin && m.elements.length) { files.push({ name: 'models/blocks/' + B.slug(m.path.split('/').pop()) + '.geo.json', data: JSON.stringify(geometry(m), null, 2) }); const an = animationJSON(m); if (an) files.push({ name: 'animations/' + B.slug(m.path.split('/').pop()) + '.animation.json', data: JSON.stringify(an, null, 2) }); }
     return { blob: Zip.build(files), files: files.map(f => f.name) };
   }
-  return { frames, setFrames, mcmeta, drawFrame, PARTS, boxUV, skinElements, skinPreview, bedPath, geometry, bedrockPack };
+  return { frames, setFrames, mcmeta, drawFrame, PARTS, boxUV, skinElements, skinPreview, bedPath, geometry, bedrockPack, anim, setKey, delKey, sample, animationJSON, testWorld, boneName, pivotOf };
 })();

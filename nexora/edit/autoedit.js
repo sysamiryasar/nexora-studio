@@ -78,8 +78,8 @@ const TextEdit = (() => {
   const FILLERS = /^(um+|uh+|uhm+|erm+|er|ah+|hmm+|mm+|eh)[.,!?]*$/i;
   /** words of clip L: [{ text, t0, t1 }] in SOURCE seconds (cached on the clip) */
   async function transcribe(L, pm) {
-    const m = media[L.media]; if (!m || !m.blob) throw new Error('This clip has no sound.');
     if (L.transcript && L.transcript.media === L.media) return L.transcript.words;
+    const m = media[L.media]; if (!m || !m.blob) throw new Error('This clip has no sound.');
     pm && pm.set('Decoding audio…', 4); const ab = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await m.blob.arrayBuffer()), all = ab.getChannelData(0);
     const a = Math.max(0, L.srcIn), audio = all.slice(Math.floor(a * 16000), Math.min(all.length, Math.floor((L.srcIn + L.dur * L.speed) * 16000)));
     pm && pm.set('Loading speech model…', 8); const tf = await loadTF(), asr = await tf.pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', { progress_callback: pm ? progressCb(pm, 'Edit by text') : undefined });

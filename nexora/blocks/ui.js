@@ -24,10 +24,10 @@ const BlocksMode = (() => {
     if (!S.tex || !st().textures[S.tex.id]) S.tex = texs()[0] || null;
     if (!S.model || !st().models[S.model.id]) S.model = models()[0] || null;
     const tab = (k, n) => el('button', { class: S.tab === k ? 'on' : '', onclick: () => { S.tab = k; render(); } }, n);
-    r.append(el('div', { class: 'abar bk-bar' }, el('b', {}, 'Blocks'), el('div', { class: 'seg bk-tabs' }, tab('tex', 'Textures'), tab('model', 'Models'), tab('pack', 'Pack & export')), el('div', { class: 'spacer' }),
+    r.append(el('div', { class: 'abar bk-bar' }, el('b', {}, 'Blocks'), el('div', { class: 'seg bk-tabs' }, tab('tex', 'Textures'), tab('model', 'Models'), tab('world', 'Test world'), tab('pack', 'Pack & export')), el('div', { class: 'spacer' }),
       el('span', { class: 'dim' }, `${texs().length} texture${texs().length === 1 ? '' : 's'} · ${models().length} model${models().length === 1 ? '' : 's'}`)));
     const body = el('div', { class: 'bk-body bk-' + S.tab }); r.append(body);
-    if (S.tab === 'tex') texPage(body); else if (S.tab === 'model') modelPage(body); else packPage(body);
+    if (S.tab === 'tex') texPage(body); else if (S.tab === 'model') modelPage(body); else if (S.tab === 'world') worldPage(body); else packPage(body);
   }
   function list() {
     const h = S.root && S.root.querySelector('.bk-list'); if (!h) return; h.innerHTML = '';
@@ -156,7 +156,7 @@ const BlocksMode = (() => {
       el('h5', {}, 'To (x, y, z)'), el('div', { class: 'bk-xyz' }, num(e.to, 0, 'X'), num(e.to, 1, 'Y'), num(e.to, 2, 'Z')),
       el('div', { class: 'dim bk-note' }, 'A full block is 0 to 16 on each axis.'),
       el('h5', {}, 'Textures'), el('div', { class: 'vrow' }, el('span', {}, 'All faces'), texSelect('', v => { for (const f of B.FACES) e.faces[f].tex = v; chg(); render(); }, 'Set all…')),
-      ...B.FACES.map(f => el('div', { class: 'vrow' }, el('span', {}, f[0].toUpperCase() + f.slice(1)), texSelect(e.faces[f].tex, v => { e.faces[f].tex = v; chg(); }))));
+      ...B.FACES.map(f => el('div', { class: 'vrow' }, el('span', {}, f[0].toUpperCase() + f.slice(1)), texSelect(e.faces[f].tex, v => { e.faces[f].tex = v; chg(); }))), animPanelModel(m));
     return p;
   }
   /* three.js preview */
@@ -176,10 +176,10 @@ const BlocksMode = (() => {
     if (e.v !== t.v) { e.tx.needsUpdate = true; e.v = t.v; } return e.tx;
   }
   function redraw3d() {
-    const k = S.three, T3 = window.THREE; if (!k || !T3 || !S.v3 || S.tab !== 'model') return;
+    const k = S.three, T3 = window.THREE; if (!k || !T3 || !S.v3 || (S.tab !== 'model' && S.tab !== 'world')) return;
     const box = S.v3.parentElement.getBoundingClientRect(); k.r.setSize(Math.max(50, box.width), Math.max(50, box.height), false); S.v3.style.width = box.width + 'px'; S.v3.style.height = box.height + 'px'; k.cam.aspect = box.width / Math.max(1, box.height); k.cam.updateProjectionMatrix();
     if (k.group) { k.sc.remove(k.group); k.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => m.dispose()); }); }
-    k.group = new T3.Group(); const m = S.model;
+    k.group = new T3.Group(); const m = S.tab === 'world' ? S.world : S.model, at = S.animT || 0;
     if (m) {
       const els = m.kind === 'item' ? [Object.assign(B.newElement({ tex: m.item }), { from: [0, 0, 7.5], to: [16, 16, 8.5] })] : m.elements;
       const ORDER = ['east', 'west', 'up', 'down', 'south', 'north'];   // BoxGeometry material groups
@@ -188,11 +188,14 @@ const BlocksMode = (() => {
         ORDER.forEach((f, gi) => { const [u1, v1, u2, v2] = B.faceUV(e, f), q = [[u1, v1], [u2, v1], [u1, v2], [u2, v2]]; q.forEach(([u, v], j) => uv.setXY(gi * 4 + j, u / 16, 1 - v / 16)); });
         uv.needsUpdate = true;
         const mats = ORDER.map(f => { const tx = e.faces[f] && e.faces[f].tex ? texFor(e.faces[f].tex) : null; return tx ? new T3.MeshLambertMaterial({ map: tx, transparent: true, alphaTest: .05, side: m.kind === 'item' ? T3.DoubleSide : T3.FrontSide }) : new T3.MeshLambertMaterial({ color: e === S.el ? 0x2f6fb8 : 0x3a4552, transparent: m.kind === 'item', opacity: m.kind === 'item' ? 0 : 1 }); });
-        const mesh = new T3.Mesh(g, mats); mesh.position.set((e.from[0] + e.to[0]) / 32 - .5, (e.from[1] + e.to[1]) / 32 - .5, (e.from[2] + e.to[2]) / 32 - .5); k.group.add(mesh);
+        const mesh = new T3.Mesh(g, mats); mesh.position.set((e.from[0] + e.to[0]) / 32 - .5, (e.from[1] + e.to[1]) / 32 - .5, (e.from[2] + e.to[2]) / 32 - .5);
+        if (m.anim) { const r = BlocksX.sample(m, e, 'rot', at), p = BlocksX.sample(m, e, 'pos', at); mesh.rotation.set(r[0] * Math.PI / 180, r[1] * Math.PI / 180, r[2] * Math.PI / 180); mesh.position.x += p[0] / 16; mesh.position.y += p[1] / 16; mesh.position.z += p[2] / 16; }
+        k.group.add(mesh);
         if (e === S.el && m.kind !== 'item' && m.elements.length > 1) { const edges = new T3.LineSegments(new T3.EdgesGeometry(g), new T3.LineBasicMaterial({ color: 0x9ad6ff })); edges.position.copy(mesh.position); k.group.add(edges); }
       }
     }
     if (m && m.skin) { k.group.scale.setScalar(.5); k.group.position.y = -.25; }
+    if (m && m.world) { k.group.scale.setScalar(.22); k.group.position.y = -.1; }
     k.sc.add(k.group);
     const a = k.az * Math.PI / 180, b = k.el * Math.PI / 180; k.cam.position.set(Math.sin(a) * Math.cos(b) * k.dist, Math.sin(b) * k.dist, Math.cos(a) * Math.cos(b) * k.dist); k.cam.lookAt(0, 0, 0); k.r.render(k.sc, k.cam);
   }
@@ -201,6 +204,34 @@ const BlocksMode = (() => {
     S.v3.onpointermove = e => { if (!d || !S.three) return; S.three.az = d.az - (e.clientX - d.x) * .5; S.three.el = clamp(d.el + (e.clientY - d.y) * .4, -85, 85); redraw3d(); };
     S.v3.onpointerup = () => d = null; S.v3.onwheel = e => { e.preventDefault(); if (!S.three) return; S.three.dist = clamp(S.three.dist * (e.deltaY > 0 ? 1.1 : .9), .8, 12); redraw3d(); };
     new ResizeObserver(() => redraw3d()).observe(S.v3.parentElement);
+  }
+  /* ---------- model animation ---------- */
+  function animPanelModel(m) {
+    const e = S.el, a = m.anim, box = el('div', { class: 'bk-anim' }, el('h5', {}, 'Animation'));
+    if (!a) { box.append(el('div', { class: 'dim bk-note' }, 'Rotate and move boxes over time; exported to Bedrock as an animation file.'), el('button', { onclick: () => { BlocksX.anim(m); touch(); render(); } }, 'Animate this model')); return box; }
+    const t = S.animT || 0, chg = () => { touch(); redraw3d(); }, lab = el('span', { class: 'mono' }, t.toFixed(2) + ' s');
+    const slider = el('input', { type: 'range', min: 0, max: a.length, step: .05, value: t, oninput: ev => { S.animT = +ev.target.value; lab.textContent = S.animT.toFixed(2) + ' s'; redraw3d(); }, onchange: () => render() });
+    const play = el('button', { onclick: () => { S.playing = !S.playing; if (!S.playing) return render(); const t0 = performance.now() - (S.animT || 0) * 1000;
+      const loop = () => { if (!S.playing || S.tab !== 'model' || !slider.isConnected) { S.playing = false; return; } S.animT = ((performance.now() - t0) / 1000) % a.length; slider.value = S.animT; lab.textContent = S.animT.toFixed(2) + ' s'; redraw3d(); requestAnimationFrame(loop); }; play.textContent = 'Pause'; loop(); } }, S.playing ? 'Pause' : 'Play');
+    box.append(el('div', { class: 'bk-ops' }, play, slider, lab), el('div', { class: 'bk-ops' }, el('label', { class: 'bk-num' }, 'Length ', el('input', { type: 'number', min: .1, max: 60, step: .1, value: a.length, onchange: ev => { a.length = clamp(+ev.target.value || 1, .1, 60); chg(); render(); } })),
+      el('label', { class: 'au-check' }, el('input', { type: 'checkbox', checked: a.loop ? '' : undefined, onchange: ev => { a.loop = ev.target.checked; chg(); } }), 'Loop')));
+    if (!e) return box;
+    for (const [ch, name] of [['rot', 'Rotation °'], ['pos', 'Move (px)']]) {
+      const ins = BlocksX.sample(m, e, ch, t).map(x => el('input', { type: 'number', step: ch === 'rot' ? 5 : .5, value: +x.toFixed(2) })), keys = (a.tracks[e.id] || {})[ch] || [];
+      box.append(el('div', { class: 'vrow' }, el('span', {}, name), el('div', { class: 'bk-xyz' }, ...ins)), el('div', { class: 'bk-ops' }, el('button', { onclick: () => { BlocksX.setKey(m, e, ch, t, ins.map(i => +i.value || 0)); chg(); render(); } }, 'Key at ' + t.toFixed(2) + ' s'),
+        el('button', { disabled: keys.some(k => Math.abs(k[0] - t) < 1e-3) ? undefined : '', onclick: () => { BlocksX.delKey(m, e, ch, t); chg(); render(); } }, 'Delete key'), el('span', { class: 'dim' }, keys.length + ' key' + (keys.length === 1 ? '' : 's') + (keys.length ? ': ' + keys.map(k => k[0].toFixed(2)).join(', ') : ''))));
+    }
+    return box;
+  }
+  /* ---------- test world ---------- */
+  function worldPage(body) {
+    const o = S.worldOpts || (S.worldOpts = { size: 8, ground: '' }); S.world = BlocksX.testWorld(o);
+    const stage = el('div', { class: 'bk-stage bk-3d' }); S.v3 = el('canvas', { class: 'bk-view' }); stage.append(S.v3, el('div', { class: 'bk-hint dim' }, 'Drag to orbit · wheel to zoom'));
+    const p = el('div', { class: 'bk-panel' }, el('h5', {}, 'Test world'), el('div', { class: 'dim bk-note' }, 'Your block textures in a small world: one as the ground, every block texture as a cube, items standing behind. Paint on the Textures tab and come back to see it in place.'),
+      el('div', { class: 'vrow' }, el('span', {}, 'Ground'), texSelect(o.ground, v => { o.ground = v; render(); }, 'First block texture')),
+      el('div', { class: 'vrow' }, el('span', {}, 'Size'), el('select', { onchange: ev => { o.size = +ev.target.value; render(); } }, ...[4, 8, 12].map(n => el('option', { value: n, selected: n === o.size ? '' : undefined }, `${n} × ${n}`)))),
+      el('div', { class: 'dim' }, `${S.world.elements.length} blocks`));
+    body.append(el('div', { class: 'bk-side' }), stage, p); bind3d(); setup3d();
   }
   /* ---------- pack & export ---------- */
   function packPage(body) {
