@@ -2,6 +2,20 @@
 
 All notable changes to NEXORA Studio. Downloads: https://nexora-editor.pages.dev
 
+## 2.0.0 - 2026-12-03
+
+**NEXORA 2.0: a new start**
+
+- New look: deeper blue-black surfaces, floating rounded panels, a calmer interface, smoother dialogs and menus, rounded timeline clips
+- New Home: start cards for a video, a Short, an edit to music, a design, motion graphics, game textures, or a guided tour; custom sizes are one click away
+- Guided tour: eight steps over the real interface show where everything is; it starts the first time you open the editor and from Help any time
+- Simple and Pro modes (top bar): Simple hides the advanced pages and tools while you learn; Pro shows everything
+- How do I… (F1 or Help): common jobs in plain words, each one button: import, cut, music, sound effects, titles, captions, edit to the beat, remove the ums, vertical version, grade, clean voice, export
+- Sound effects library: 78 original whooshes, impacts, risers, glitches, clicks, bass drops and more, made on your computer and free to use anywhere
+- Titles gallery: 20 animated title presets with live previews (slam, rise, typewriter, glow sign, lower third, subscribe, countdown …), all editable text
+- Starts about four times faster: the editor no longer renders while Home is showing, and it warms up in the background so a project opens straight to its first frame
+- Projects made in 1.x open as they are
+
 ## 1.10.0 - 2026-11-29
 
 **Smart reframe, sky replace, ducking, colour match, Blocks animation and the edit coach**

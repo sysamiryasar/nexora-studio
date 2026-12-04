@@ -1712,6 +1712,29 @@ const NexoraTests = (() => {
       const r = Lab.compare(); ok(r && document.querySelector('.lab-cmp'), 'dialog'); closeModal();
     } finally { removeLayer(A.id); commit(); }
   });
+  test('2.0: sound effects render, are loud enough, repeatable, and go on the timeline', async () => {
+    for (const k of Object.keys(SFX.KINDS)) { const b = await SFX.render(k, 2); let pk = 0, e = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) { pk = Math.max(pk, Math.abs(d[i])); e += d[i] * d[i]; } } ok(b.length > 1000 && pk > .85 && pk < .9 && e > 1, `${k}: ${(b.length / b.sampleRate).toFixed(2)} s, peak ${pk.toFixed(2)}`); }
+    const a = await SFX.render('whoosh', 1), b = await SFX.render('whoosh', 1), c = await SFX.render('whoosh', 4); ok(a.getChannelData(0)[5000] === b.getChannelData(0)[5000] && a.getChannelData(0)[5000] !== c.getChannelData(0)[5000], 'same variation = same sound; others differ');
+    const L = await SFX.add('impact', 0, 1.5); try { ok(L.type === 'audio' && L.start === 1.5 && media[L.media] && /Impact 1/.test(L.name), 'added at 1.5 s'); } finally { removeLayer(L.id); }
+    SFX.open(); ok(document.querySelectorAll('.lib2 .it').length === SFX.VARS && document.querySelectorAll('.lib2-cats button').length === Object.keys(SFX.KINDS).length, 'library dialog'); closeModal();
+  });
+  test('2.0: title presets build animated text layers', () => {
+    ok(Titles.PRESETS.length === 20, '20 presets'); const t0 = T;
+    for (let i = 0; i < Titles.PRESETS.length; i++) { const L = Titles.make(i, { start: 0, dur: 3 }); const c = textCanvas(L, 1.5); ok(L.type === 'text' && L.text.anim && c && c.w > 10 && c.h > 10, Titles.PRESETS[i][0]); }
+    seek(2); const A = Titles.add(0); try { ok(P.layers.includes(A) && A.start === 2 && A.dur === 4 && A.text.str === 'BIG NEWS', 'added at the playhead'); } finally { removeLayer(A.id); seek(t0); }
+  });
+  test('2.0: Simple / Pro mode, tour and How do I…', () => {
+    const m0 = Guide.mode();
+    try {
+      Guide.setMode('simple'); ok(document.body.classList.contains('simple') && !menuItems('edit').some(x => Array.isArray(x) && /^Lab:/.test(x[0])), 'simple hides Lab commands');
+      const vfx = document.querySelector('#rail [data-ws="vfx"]'); ok(!vfx || getComputedStyle(vfx).display === 'none', 'simple hides advanced pages');
+      Guide.setMode('pro'); ok(!document.body.classList.contains('simple') && menuItems('edit').some(x => Array.isArray(x) && /^Lab:/.test(x[0])) && (!vfx || getComputedStyle(vfx).display !== 'none'), 'pro shows everything');
+      ok(Guide.tour(true) && Guide.active && document.querySelector('.tour-ring') && /Your media/.test(document.querySelector('.tour-tip').textContent), 'tour starts');
+      for (let i = 1; i < Guide.STEPS.length; i++) Guide.step(1); ok(Guide.index === Guide.STEPS.length - 1, 'reaches the last step'); Guide.step(1); ok(!Guide.active && !document.querySelector('.tour-ring'), 'Done ends it');
+      ok(!Guide.tour(false), 'not shown again by itself');
+      Guide.help(); ok(document.querySelectorAll('.help2 button').length === Guide.TASKS.length, 'help lists the tasks'); const q = document.querySelector('.help2-q'); q.value = 'captions'; q.dispatchEvent(new Event('input')); ok(document.querySelectorAll('.help2 button').length === 1, 'help search'); closeModal();
+    } finally { Guide.end(); Guide.setMode(m0); }
+  });
   test('beat grid: beats on the ruler follow the music clip; clips snap to them', async () => {
     const sr = 22050, n = sr * 8, x = new Float32Array(n); for (let b = 0; b < 16; b++) { const at = Math.round((.25 + b * .5) * sr); for (let i = 0; i < 600; i++) x[at + i] += Math.sin(i * .35) * Math.exp(-i / 120) * .9; }
     const m = await importFile(wavFile([x], sr, 'click120.wav')), L = mkLayer('audio', { media: m.id, start: 1, dur: 8 }); addLayer(L);

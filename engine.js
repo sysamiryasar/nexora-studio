@@ -547,6 +547,8 @@ const Perf = {
     e.classList.toggle('warn', Perf.ms > budget); e.title = `Render time per frame (budget at ${P.fps} fps: ${budget.toFixed(1)} ms). Click to switch GPU effects ${typeof GPU !== 'undefined' && GPU.S.enabled ? 'off' : 'on'}.`;
   }
 };
+// warm the renderer (GPU programs, caches) once while Home is idle, so opening a project shows its first frame at once
+setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 0)))(() => { try { if (typeof vctx !== 'undefined' && !exporting && !playing) renderComp(vctx, T); } catch (e) { } }), 1500);
 function tick(now) {
   if (playing) {
     T = playT0 + (now - wall0) / 1000 * playRate;          // J/K/L shuttle: ±1, 2, 4, 8×
@@ -554,6 +556,8 @@ function tick(now) {
     if (T >= P.dur) { if (loopPlay && !exporting) { T = 0; playT0 = 0; wall0 = now; pauseAllMedia(); } else { T = P.dur; pause(); if (exporting) onExportEnd(); } }
   }
   if (offlineBusy) { requestAnimationFrame(tick); return; }
+  // Home is showing: the edit is not visible, so do not render it (this also keeps start-up fast); it draws when shown
+  if (!exporting && !playing && (tick._st || (tick._st = document.getElementById('studio'))).classList.contains('hidden')) { requestAnimationFrame(tick); return; }
   if (playing && now - lastPreroll > 200) { lastPreroll = now; prerollMedia(T); }
   if (playing || dirty) { dirty = false; syncMedia(T, playing && playRate > 0);   /* reverse = scrubbing (media elements cannot play backwards) */ const r0 = performance.now(), q = Preview.q(); RQnext = q; Preview.last = q; try { renderComp(vctx, T); } finally { RQnext = 1; } Perf.frame(performance.now() - r0, now); Preview.adapt(Perf.ms, now); uiTime(); drawOverlay(); }
   requestAnimationFrame(tick);

@@ -234,7 +234,23 @@ const Shell = (() => {
     const fpsSel = el('select', { id: 'npFps', onchange: e => q.fps = +e.target.value }, FPS.map(v => el('option', { value: v, selected: v === q.fps ? '' : undefined }, v + ' fps')));
     const go2 = () => { const [w, h] = SIZES[q.size]; newProject('video', { name: q.name.trim() || undefined, w, h, fps: q.fps }); };
     const mode = (icon, t, fn) => el('button', { onclick: fn }, Icon(icon, 15), t);
-    root.append(el('div', { class: 'np-bar' }, el('label', {}, 'New project', nameIn), el('label', {}, 'Resolution', sizeSel), el('label', {}, 'Frame rate', fpsSel), el('button', { class: 'primary', id: 'npCreate', onclick: go2 }, 'Create')),
+    // 2.0: start cards first, the custom size bar folded underneath
+    const card = (icon, t, s, fn, big) => el('button', { class: 'h2-card' + (big ? ' big' : ''), onclick: fn }, el('div', { class: 'h2-ic' }, Icon(icon, 20)), el('b', {}, t), el('small', {}, s));
+    const fresh = async (o, after) => { await newProject('video', o); if (after) setTimeout(after, 400); };
+    let seen2 = false; try { seen2 = localStorage.getItem('nx.v2.banner') === '1'; } catch (e) { }
+    if (!seen2) root.append(el('div', { class: 'h2-banner' }, Icon('sparkle', 18), el('div', {}, el('b', {}, 'Welcome to NEXORA 2.0'), el('div', { class: 'dim' }, 'A new look, Simple and Pro modes, a guided tour, a sound effects library and animated titles.')), el('div', { class: 'spacer' }),
+      typeof About !== 'undefined' ? el('button', { onclick: () => About.whatsNew() }, "What's new") : null, el('button', { class: 'ibtn', title: 'Hide', onclick: e => { try { localStorage.setItem('nx.v2.banner', '1'); } catch (x) { } e.currentTarget.closest('.h2-banner').remove(); } }, Icon('close', 14))));
+    root.append(el('div', { class: 'h2-hero' },
+      card('edit', 'New video', '16:9 · 1920×1080. Import clips, cut, add music, export.', () => fresh({ w: 1920, h: 1080 }), true),
+      card('film', 'Short / Reel / TikTok', '9:16 vertical with a hook title and caption area.', () => typeof VTemplates !== 'undefined' ? VTemplates.create('shorts') : fresh({ w: 1080, h: 1920 })),
+      card('music', 'Edit to music', 'Drop clips and a song; NEXORA cuts them on the beat.', () => fresh({ w: 1920, h: 1080 }, () => typeof Guide !== 'undefined' && Guide.musicHint())),
+      card('design', 'Design', 'Thumbnails, posters and layered images.', () => newProject('image')),
+      card('motion', 'Motion graphics', 'Keyframed titles and animated compositions.', () => newProject('video', { mode: 'motion' })),
+      card('blocks', 'Game textures', 'Pixel art, block models, Minecraft packs.', () => fresh({}, () => go('blocks'))),
+      card('play', 'Take the tour', 'Two minutes: where everything is and how to make your first edit.', () => fresh({ name: 'My first edit', demo: true }, () => typeof Guide !== 'undefined' && Guide.tour(true)))));
+    const more = el('details', { class: 'h2-more' }, el('summary', {}, 'Custom size and other project types'));
+    root.append(more);
+    more.append(el('div', { class: 'np-bar' }, el('label', {}, 'New project', nameIn), el('label', {}, 'Resolution', sizeSel), el('label', {}, 'Frame rate', fpsSel), el('button', { class: 'primary', id: 'npCreate', onclick: go2 }, 'Create')),
       el('div', { class: 'np-modes' }, mode('design', 'Design', () => newProject('image')), mode('motion', 'Motion graphics', () => newProject('video', { mode: 'motion' })), mode('vfx', 'VFX compositing', () => newProject('video', { mode: 'vfx' })), mode('open', 'Open image', () => { const i = el('input', { type: 'file', accept: 'image/*,.nxi,.tif,.tiff,.psd', multiple: '' }); i.onchange = () => importImageFiles([...i.files]); i.click(); })));
     root.append(el('div', { class: 'hsec' }, el('h3', {}, 'Projects'), el('div', { class: 'spacer' }), el('div', { class: 'hsearch' }, Icon('search', 14), el('input', { id: 'projSearch', placeholder: 'Search projects', oninput: () => fillProjects() })), Disk.on ? el('button', { class: 'ibtn', onclick: openFolderDialog }, Icon('open', 14), 'Open folder') : null, el('button', { class: 'ibtn', onclick: () => $$('projIn').click() }, Icon('import', 14), 'Import'), el('a', { onclick: () => go('library') }, 'Library')));
     const grid = el('div', { class: 'pgrid', id: 'projGrid' }); root.append(grid); fillProjects();

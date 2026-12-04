@@ -10,7 +10,7 @@ const { Readable } = require('stream');
 /* automated runs:
      --nx-selftest            run the whole test suite hidden, print the result and exit (0 = all passed)
      --nx-userdata=<folder>   keep settings and the project library in that folder instead of the user's own */
-if (process.argv.includes('--nx-selftest') && !process.argv.includes('--nx-hidden')) process.argv.push('--nx-hidden');
+if ((process.argv.includes('--nx-selftest') || process.argv.some(a => a.startsWith('--nx-shots='))) && !process.argv.includes('--nx-hidden')) process.argv.push('--nx-hidden');
 { const ud = process.argv.find(a => a.startsWith('--nx-userdata=')); if (ud) { const d = path.resolve(ud.slice(14)); fs.mkdirSync(d, { recursive: true }); app.setPath('userData', d); } }
 // macOS 13+: let screen capture include system audio through ScreenCaptureKit
 if (process.platform === 'darwin') app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride');
@@ -97,7 +97,27 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   if (!process.argv.includes('--nx-hidden')) win.maximize(); else win.setSize(1600, 960);
+  // automated runs: no first-run tour or other pop-ups meant for people
+  if (process.argv.includes('--nx-hidden')) wc.on('dom-ready', () => wc.executeJavaScript('window.__nxAutomated = true').catch(() => { }));
   if (process.argv.includes('--nx-selftest')) selfTest(wc);
+  if (process.argv.some(a => a.startsWith('--nx-shots='))) shots(wc);
+}
+/** --nx-shots=<steps.js> --nx-out=<folder> (development): run each block of the steps file (blocks start with a line
+    "//SHOT name"), then save the window as <name>.png; a block named "none" is run without a picture. Hidden window. */
+function shots(wc) {
+  const steps = process.argv.find(a => a.startsWith('--nx-shots=')).slice(11), out = (process.argv.find(a => a.startsWith('--nx-out=')) || '--nx-out=shots').slice(9);
+  const limit = setTimeout(() => { process.stdout.write('NEXORA-SHOTS timeout\n'); app.exit(2); }, 10 * 60e3);
+  wc.once('did-finish-load', () => setTimeout(async () => {
+    try {
+      // a hidden window does not run CSS animations, so anything that fades in would stay invisible in the pictures
+      await wc.insertCSS('*,*::before,*::after{animation:none!important;transition:none!important}');
+      fs.mkdirSync(out, { recursive: true }); const blocks = fs.readFileSync(steps, 'utf8').split(/^\/\/SHOT /m).filter(b => b.trim());
+      for (const b of blocks) { const nl = b.indexOf('\n'), name = b.slice(0, nl).trim(), code = b.slice(nl + 1);
+        const r = await wc.executeJavaScript(`(async () => { ${code} })()`, true).catch(e => 'error: ' + (e && e.message || e)); process.stdout.write(`${name} -> ${typeof r === 'string' ? r : JSON.stringify(r)}\n`);
+        if (name !== 'none') { wc.invalidate(); await new Promise(r => setTimeout(r, 400)); await wc.capturePage(); wc.invalidate(); await new Promise(r => setTimeout(r, 300)); const img = await wc.capturePage(); fs.writeFileSync(path.join(out, name + '.png'), img.toPNG()); } }
+      clearTimeout(limit); process.stdout.write('NEXORA-SHOTS done\n'); setTimeout(() => app.exit(0), 200);
+    } catch (e) { process.stdout.write('NEXORA-SHOTS crashed: ' + (e && e.message || e) + '\n'); app.exit(3); }
+  }, 2500));
 }
 /** --nx-skip=<prefix>|<prefix>: leave out tests that cannot work on that machine (e.g. screen capture on a virtual
     Linux display); they are listed in the output so nothing is skipped silently */

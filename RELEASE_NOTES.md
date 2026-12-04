@@ -1,14 +1,14 @@
-## What's new in 1.10.0
+## What's new in 2.0.0
 
-- Follow subject (right-click a video clip): in a 9:16 edit of a wide shot, NEXORA finds the person (or what moves) and keeps them in frame with smooth keyframes, never uncovering the frame
-- Pin text to a moving point: a new title that follows whatever you click, using the motion tracker
-- Replace sky: the new Sky Key effect cuts out sky that touches the top of the frame, with a new sky layer underneath you can swap for any image or video
-- Duck under speech (right-click a music clip): the music goes down only while words are spoken, from the transcript
-- Match all shots to this one: every other shot gets a grade matching this shot's brightness and colour
-- Blocks: animate models (rotate and move boxes over time, play it in 3D), exported to Bedrock as an animation file with a bone per box
-- Blocks: Test world tab shows your textures as ground, blocks and items in a small 3D world
-- Lab: Edit coach finds long shots in quiet parts, flash frames, gaps, a missing soundtrack and more, with one-click fixes
-- Lab: Compare versions shows two versions from your undo history side by side at any moment
+- New look: deeper blue-black surfaces, floating rounded panels, a calmer interface, smoother dialogs and menus, rounded timeline clips
+- New Home: start cards for a video, a Short, an edit to music, a design, motion graphics, game textures, or a guided tour; custom sizes are one click away
+- Guided tour: eight steps over the real interface show where everything is; it starts the first time you open the editor and from Help any time
+- Simple and Pro modes (top bar): Simple hides the advanced pages and tools while you learn; Pro shows everything
+- How do I… (F1 or Help): common jobs in plain words, each one button: import, cut, music, sound effects, titles, captions, edit to the beat, remove the ums, vertical version, grade, clean voice, export
+- Sound effects library: 78 original whooshes, impacts, risers, glitches, clicks, bass drops and more, made on your computer and free to use anywhere
+- Titles gallery: 20 animated title presets with live previews (slam, rise, typewriter, glow sign, lower third, subscribe, countdown …), all editable text
+- Starts about four times faster: the editor no longer renders while Home is showing, and it warms up in the background so a project opens straight to its first frame
+- Projects made in 1.x open as they are
 
 ## Download
 | File | For |
