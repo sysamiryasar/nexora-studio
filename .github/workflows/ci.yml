@@ -111,7 +111,10 @@ jobs:
           # the NSIS installer hands off to a second process, so wait for the files rather than trusting -Wait
           $exe = Join-Path $env:LOCALAPPDATA 'Programs/NEXORA Studio/NEXORA Studio.exe'
           # hosted runners are sometimes slow to unpack; give it five minutes
-          for ($i = 0; $i -lt 300 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 }; if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue | ForEach-Object Name; throw 'the previous release did not install' }
+          for ($i = 0; $i -lt 300 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 }
+          # now and then the silent install of the old version does nothing on a fresh runner: try it once more
+          if (-not (Test-Path $exe)) { 'previous release not installed yet: running its installer again'; Start-Process $old -ArgumentList '/S' -Wait; for ($i = 0; $i -lt 300 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 } }
+          if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue | ForEach-Object Name; throw 'the previous release did not install' }
           $before = (Get-Item $exe).VersionInfo.ProductVersion; "installed first: $before"
           # exactly what the app runs when you press Update now
           Start-Process dist/NEXORA-Studio-Setup-win-x64.exe -ArgumentList '/S', '--force-run' -Wait
